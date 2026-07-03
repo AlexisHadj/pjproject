@@ -667,6 +667,28 @@ static void on_call_video_state(pjsua_call_info *ci, unsigned mi,
     PJ_UNUSED_ARG(has_error);
 }
 
+/*AH Added Code*/
+/* Process text media  */
+static void on_call_text_state(pjsua_call_info *ci, unsigned mi,
+                               pj_bool_t *has_error)
+{
+    /* =========================================================================
+     * ALEXIS_DEBUG: TEXT STREAM HANDLER
+     * ========================================================================= */
+    // CASE 1: The stream is validly active or on remote hold.
+    if (ci->media[mi].status == PJSUA_CALL_MEDIA_ACTIVE ||
+        ci->media[mi].status == PJSUA_CALL_MEDIA_REMOTE_HOLD)
+    {
+        fprintf(stderr, "\n========================================\n");
+        fprintf(stderr, "ALEXIS_DEBUG: Text stream active on media slot %d...\n", mi);
+        fprintf(stderr, "========================================\n\n");
+    }
+    else if (ci->media[mi].status == PJSUA_CALL_MEDIA_NONE)
+    {
+        fprintf(stderr, "ALEXIS_DEBUG: Text stream on slot %d is DEACTIVATED...", mi);
+    }
+}
+/**AH */
 /*
  * Callback on media state changed event.
  * The action may connect the call to sound device, to file, or
@@ -689,6 +711,10 @@ static void on_call_media_state(pjsua_call_id call_id)
             break;
         case PJMEDIA_TYPE_VIDEO:
             on_call_video_state(&call_info, mi, &has_error);
+            break;
+        /*AH Added Code*/
+        case PJMEDIA_TYPE_TEXT:
+            on_call_text_state(&call_info, mi, &has_error);
             break;
         default:
             /* Make gcc happy about enum not handled by switch/case */
@@ -1650,6 +1676,10 @@ int stdout_refresh_proc(void *arg)
 
 static pj_status_t app_init(void)
 {
+    printf("\n========================================\n");
+    printf("ALEXIS_DEBUG: new binary 2 with text stream support");
+    printf("\n========================================\n");
+    fflush(stdout);
     pjsua_transport_id transport_id = -1;
     pjsua_transport_config tcp_cfg;
     unsigned i;

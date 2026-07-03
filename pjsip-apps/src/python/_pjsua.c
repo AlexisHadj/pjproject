@@ -181,6 +181,113 @@ static void cb_on_call_media_state(pjsua_call_id call_id)
 
 
 /*
+ * AH cb_on_call_rx_text
+ * Callback from PJSUA-LIB on receiving RTT text stream payload data
+ */
+/*static void cb_on_call_rx_text(pjsua_call_id call_id, const pjsua_txt_stream_data *data)
+{
+    PyGILState_STATE gstate;
+    PyObject *call_obj;
+    PyObject *cb_obj;
+    PyObject *method;
+   
+    printf("[RTT_DEBUG] >>> Call ID: %d <<<\n", call_id);
+    fflush(stdout);
+
+    if (!data) {
+        printf("[RTT_DEBUG] Data structure pointer is NULL!\n");
+        fflush(stdout);
+        return;
+    }
+
+    printf("[RTT_DEBUG] Text received length: %d bytes\n", (int)data->text.slen);
+    fflush(stdout);
+   
+    call_obj = (PyObject *)pjsua_call_get_user_data(call_id);
+    if (!call_obj) return;
+
+    gstate = PyGILState_Ensure();
+   
+    cb_obj = PyObject_GetAttrString(call_obj, "_cb");
+    if (cb_obj && cb_obj != Py_None) {
+        
+        method = PyObject_GetAttrString(cb_obj, "on_call_rx_text");
+        if (method && PyCallable_Check(method)) {
+            char *text_copy = NULL;
+            const pj_str_t *text = &data->text;
+
+            text_copy = (char *)malloc(text->slen + 1);
+            if (text_copy) {
+                memcpy(text_copy, text->ptr, text->slen);
+                text_copy[text->slen] = '\0';
+                
+                PyObject *result = PyObject_CallFunction(method, "is", call_id, text_copy);
+                if (result) {
+                    Py_DECREF(result);
+                } else if (PyErr_Occurred()) {
+                    PyErr_Print();
+                }
+                free(text_copy);
+            }
+        }
+        Py_XDECREF(method);
+        Py_DECREF(cb_obj);
+    }
+
+    PyGILState_Release(gstate);
+}*/
+static void cb_on_call_rx_text(pjsua_call_id call_id, const pjsua_txt_stream_data *data)
+{
+    fflush(stdout);
+
+    if (!data || data->text.slen <= 0 || data->text.ptr == NULL) {
+        return;
+    }
+
+    if (data->text.slen == 3 &&
+        (unsigned char)data->text.ptr[0] == 0xEF &&
+        (unsigned char)data->text.ptr[1] == 0xBB &&
+        (unsigned char)data->text.ptr[2] == 0xBF) {
+
+        return;
+    }
+
+
+    PyGILState_STATE gstate = PyGILState_Ensure();
+
+    if (g_obj_callback && PyCallable_Check(g_obj_callback->on_call_rx_text)) {
+        char *text_copy = (char *)malloc(data->text.slen + 1);
+        if (text_copy) {
+            PyObject *py_res;
+
+            memcpy(text_copy, data->text.ptr, data->text.slen);
+            text_copy[data->text.slen] = '\0';
+
+            /* Invoke with the explicit trailing NULL sentinel */
+            py_res = PyObject_CallFunction(
+                g_obj_callback->on_call_rx_text,
+                "is",
+                call_id,
+                text_copy,
+                NULL
+            );
+
+            if (py_res != NULL) {
+                Py_DECREF(py_res);
+            } else if (PyErr_Occurred()) {
+                PyErr_Print();
+            }
+
+            free(text_copy);
+        }
+    }
+
+
+    PyGILState_Release(gstate);
+}
+
+
+/*
  * cb_on_dtmf_digit()
  * Callback from PJSUA-LIB on receiving DTMF digit
  */
@@ -917,6 +1024,8 @@ static PyObject *py_pjsua_init(PyObject *pSelf, PyObject *pArgs)
         cfg_ua.cb.on_call_state = &cb_on_call_state;
         cfg_ua.cb.on_incoming_call = &cb_on_incoming_call;
         cfg_ua.cb.on_call_media_state = &cb_on_call_media_state;
+        //AH
+        cfg_ua.cb.on_call_rx_text = &cb_on_call_rx_text;
         cfg_ua.cb.on_dtmf_digit = &cb_on_dtmf_digit;
         cfg_ua.cb.on_call_transfer_request = &cb_on_call_transfer_request;
         cfg_ua.cb.on_call_transfer_status = &cb_on_call_transfer_status;
@@ -3480,6 +3589,45 @@ static PyObject *py_pjsua_call_reinvite(PyObject *pSelf, PyObject *pArgs)
 
     return Py_BuildValue("i", status);
 }
+/*
+ * AH py_pjsua_call_reinvite_settings
+ */
+static PyObject *py_pjsua_call_reinvite_settings(PyObject *pSelf, PyObject *pArgs)
+{
+    int status;
+    int call_id;
+    unsigned int opt_flag = 0;
+    PyObject *media_dir_list = NULL;
+    pjsua_call_setting call_setting;
+
+    PJ_UNUSED_ARG(pSelf);
+
+    /* Parse: 'i' for call_id, 'I' for flags, 'O' for the media directions list [3,0]*/
+    if (!PyArg_ParseTuple(pArgs, "iIO", &call_id, &opt_flag, &media_dir_list)) {
+        return NULL;
+    }
+
+    // Initialize with PJSIP defaults
+    pjsua_call_setting_default(&call_setting);
+    call_setting.flag = opt_flag;
+
+
+    if (media_dir_list && PyList_Check(media_dir_list)) {
+        Py_ssize_t size = PyList_Size(media_dir_list);
+
+        for (Py_ssize_t i = 0; i < size; ++i) {
+            PyObject *item = PyList_GetItem(media_dir_list, i);
+            if (PyLong_Check(item)) {
+                call_setting.media_dir[i] = (pjmedia_dir)PyLong_AsLong(item);
+            }
+        }
+    }
+
+    status = pjsua_call_reinvite2(call_id, &call_setting, NULL);
+
+    return Py_BuildValue("i", status);
+}
+
 
 /*
  * py_pjsua_call_update
@@ -3726,6 +3874,62 @@ static PyObject *py_pjsua_call_send_im(PyObject *pSelf, PyObject *pArgs)
     return Py_BuildValue("i", status);
 }
 
+/*
+ * AH py_pjsua_call_send_text
+ */
+static PyObject* py_pjsua_call_send_text(PyObject *self, PyObject *args)
+{
+    int call_id;
+    PyObject *param_dict;
+    pjsua_call_send_text_param param;
+    pj_status_t status;
+
+    //printf("[AH PYTHON_DEBUG] py_pjsua_call_send_text INVOKED!\n");
+    //fflush(stdout);
+    /* 1. Parse arguments: expecting an integer (i) and a Python Dict object (O) */
+    if (!PyArg_ParseTuple(args, "iO", &call_id, &param_dict)) {
+        return NULL;
+    }
+
+    if (!PyDict_Check(param_dict)) {
+        PyErr_SetString(PyExc_TypeError, "Second argument must be a dictionary");
+        return NULL;
+    }
+
+    PyObject *py_med_idx = PyDict_GetItemString(param_dict, "med_idx");
+    if (py_med_idx && PyLong_Check(py_med_idx)) {
+        param.med_idx = (int)PyLong_AsLong(py_med_idx);
+    } else {
+        param.med_idx = -1; /* Default if not provided */
+    }
+
+    /* Extract 'text' (bytes/string) from the dictionary */
+    PyObject *py_text = PyDict_GetItemString(param_dict, "text");
+    if (py_text) {
+        char *text_str;
+        Py_ssize_t text_len;
+
+        if (PyBytes_Check(py_text)) {
+            PyBytes_AsStringAndSize(py_text, &text_str, &text_len);
+        } else if (PyUnicode_Check(py_text)) {
+            text_str = (char *)PyUnicode_AsUTF8AndSize(py_text, &text_len);
+        } else {
+            PyErr_SetString(PyExc_TypeError, "'text' key must be bytes or string");
+            return NULL;
+        }
+
+        param.text.ptr = text_str;
+        param.text.slen = (pj_ssize_t)text_len;
+    } else {
+        PyErr_SetString(PyExc_KeyError, "Dictionary must contain a 'text' key");
+        return NULL;
+    }
+    //Py_BEGIN_ALLOW_THREADS
+    status = pjsua_call_send_text(call_id, &param);
+    //Py_END_ALLOW_THREADS
+
+    return Py_BuildValue("i", status);
+}
 /*
  * py_pjsua_call_send_typing_ind
  */
@@ -4387,6 +4591,10 @@ static PyMethodDef py_pjsua_methods[] =
         "call_reinvite", py_pjsua_call_reinvite, METH_VARARGS,
         pjsua_call_reinvite_doc
     },
+    /*AH */
+    {   "call_reinvite_settings", py_pjsua_call_reinvite_settings, METH_VARARGS,
+        "Reinvite with explicit media settings"
+    },
     {
         "call_update", py_pjsua_call_update, METH_VARARGS,
         "Send UPDATE"
@@ -4406,6 +4614,10 @@ static PyMethodDef py_pjsua_methods[] =
     {
         "call_send_im", py_pjsua_call_send_im, METH_VARARGS,
         pjsua_call_send_im_doc
+    },
+    /*AH */
+    {   "call_send_text", py_pjsua_call_send_text, METH_VARARGS,
+        "Send an RTT payload dictionary stream over an active call"
     },
     {
         "call_send_typing_ind", py_pjsua_call_send_typing_ind, METH_VARARGS,

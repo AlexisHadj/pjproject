@@ -1387,6 +1387,22 @@ class CallCallback:
 
         """
         pass
+    #AH
+    def on_call_rx_text(self, call_id, text_param):
+        """
+        Notification when real-time text (RTT) streaming chunks are received.
+
+        Keyword arguments:
+        call_id     -- the integer ID of the active call
+        text_param  -- the raw text string delivered from the network
+
+        """
+        #AH
+        import logging
+        log = logging.getLogger(__name__)
+        log.info(f"[RTT_PYTHON_DEBUG] Callback Instance method hit! Text: '{text_param}'")
+        #AH
+        pass
 
     def on_dtmf_digit(self, digits):
         """Notification on incoming DTMF digits.
@@ -2208,6 +2224,8 @@ class Lib:
         py_ua_cfg.cb.on_call_state = _cb_on_call_state
         py_ua_cfg.cb.on_incoming_call = _cb_on_incoming_call
         py_ua_cfg.cb.on_call_media_state = _cb_on_call_media_state
+        #AH
+        py_ua_cfg.cb.on_call_rx_text = _cb_on_call_rx_text
         py_ua_cfg.cb.on_dtmf_digit = _cb_on_dtmf_digit
         py_ua_cfg.cb.on_call_transfer_request = _cb_on_call_transfer_request
         py_ua_cfg.cb.on_call_transfer_status = _cb_on_call_transfer_status
@@ -2807,6 +2825,25 @@ class Lib:
         call = self._lookup_call(call_id)
         if call:
             call._cb.on_media_state()
+#AH
+    def _cb_on_call_rx_text(self, call_id, text_param):
+        #AH
+        if isinstance(text_param, bytes):
+            text_str = text_param.decode('utf-8', errors='ignore')
+        else:
+            text_str = str(text_param)
+
+        raw_bytes = text_str.encode('utf-8')
+
+        import logging
+        log = logging.getLogger(__name__)
+        log.info(f"[AH RTT_PYTHON_DEBUG] REAL TEXT RECEIVED: {text_str} (Bytes: {raw_bytes})")
+
+        call = self._lookup_call(call_id)
+
+        log.info(f"[AH RTT_PYTHON_DEBUG] Call lookup result: {call}")
+        if call and call._cb:
+            call._cb.on_call_rx_text(call_id, text_str)
 
     def _cb_on_dtmf_digit(self, call_id, digits):
         call = self._lookup_call(call_id)
@@ -2907,6 +2944,9 @@ def _cb_on_incoming_call(acc_id, call_id, rdata):
 
 def _cb_on_call_media_state(call_id):
     _lib._cb_on_call_media_state(call_id)
+#AH
+def _cb_on_call_rx_text(call_id, text_param):
+    _lib._cb_on_call_rx_text(call_id, text_param)
 
 def _cb_on_dtmf_digit(call_id, digits):
     _lib._cb_on_dtmf_digit(call_id, digits)

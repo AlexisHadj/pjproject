@@ -236,6 +236,8 @@ typedef struct PyObj_pjsua_callback
     PyObject * on_call_state;
     PyObject * on_incoming_call;
     PyObject * on_call_media_state;
+    //AH
+    PyObject * on_call_rx_text;
     PyObject * on_dtmf_digit;
     PyObject * on_call_transfer_request;
     PyObject * on_call_transfer_status;
@@ -260,6 +262,8 @@ static void PyObj_pjsua_callback_delete(PyObj_pjsua_callback* self)
     Py_XDECREF(self->on_call_state);
     Py_XDECREF(self->on_incoming_call);
     Py_XDECREF(self->on_call_media_state);
+    //AH
+    Py_XDECREF(self->on_call_rx_text);
     Py_XDECREF(self->on_dtmf_digit);
     Py_XDECREF(self->on_call_transfer_request);
     Py_XDECREF(self->on_call_transfer_status);
@@ -298,6 +302,8 @@ static PyObject * PyObj_pjsua_callback_new(PyTypeObject *type,
         self->on_call_state = Py_BuildValue("");
         self->on_incoming_call = Py_BuildValue("");
         self->on_call_media_state = Py_BuildValue("");
+        //AH
+        self->on_call_rx_text = Py_BuildValue("");
         self->on_dtmf_digit = Py_BuildValue("");
         self->on_call_transfer_request = Py_BuildValue("");
         self->on_call_transfer_status = Py_BuildValue("");
@@ -339,6 +345,12 @@ static PyMemberDef PyObj_pjsua_callback_members[] =
         "Notify application when media state in the call has changed. Normal "
         "application would need to implement this callback, e.g. to connect "
         "the call's media to sound device."
+    },
+    //AH
+    {
+        "on_call_rx_text", T_OBJECT_EX,
+        offsetof(PyObj_pjsua_callback, on_call_rx_text), 0,
+        "Notify application upon receiving real-time text stream payload data."
     },
     {
         "on_dtmf_digit", T_OBJECT_EX,
